@@ -1,36 +1,89 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+## CreatorBridge
 
-## Getting Started
+CreatorBridge is an AI-powered workspace that helps brands discover, organize, and collaborate with creators across campaigns, from first outreach to final payment.
 
-First, run the development server:
+### Quick Start
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+1. **Set up Supabase**
+   - Create a project at [supabase.com](https://supabase.com)
+   - Copy your project URL and keys
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+2. **Configure environment**
+   ```bash
+   cp .env.example .env.local
+   ```
+   Fill in:
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `SUPABASE_SERVICE_ROLE_KEY` (for seeding)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+3. **Create database tables**
+   - Open Supabase SQL Editor
+   - Run the contents of `supabase/schema.sql`
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+4. **Seed the database with influencers**
+   ```bash
+   npm install
+   npm run seed:demo     # 1,000 influencers (quick test)
+   # or
+   npm run seed:full     # 300,000 influencers (full dataset)
+   ```
 
-## Learn More
+5. **Start the app**
+   ```bash
+   npm run dev
+   ```
+   Open [http://localhost:3000](http://localhost:3000)
 
-To learn more about Next.js, take a look at the following resources:
+---
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Features
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- **Multi-Platform Influencer Search**: Search influencers across **Instagram**, **TikTok**, **YouTube**, and **X (Twitter)**
+  - Real-time API integration for @username searches
+  - 300K+ pre-seeded Instagram profiles
+  - Advanced filters (followers, engagement, location, niche, etc.)
+  - See [Multi-Platform Search Guide](docs/MULTI_PLATFORM_SEARCH.md) for setup
+- **Lists CRM**: Save creators to lists, add tags and notes
+- **Influencer Dashboards**: Centralized view of each influencer with contact details, activity log, and notes
+- **Outreach Campaigns**: Create and manage email outreach campaigns with performance tracking
+- **Relationship Management**: Track contact details, relationship stages, and all interactions
+- **Activity Logging**: Automatic timeline of all influencer interactions
+- **Calendar**: Plan content deliverables and follow-ups (coming soon)
+- **Campaigns**: Track campaign performance and EMV
+- **Credit Packs**: Usage-based billing (PayPal integration coming)
 
-## Deploy on Vercel
+### New! Outreach & Relationship Management
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+See `docs/OUTREACH_SUMMARY.md` for a complete overview of the new features.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+**Quick Setup:**
+1. Run `supabase/outreach-schema.sql` in Supabase SQL Editor
+2. Navigate to `/app/outreach` to create campaigns
+3. Click any influencer name in your lists to view their dashboard
+4. Add contact details, notes, and track relationship stages
+
+**Documentation:**
+- 📖 [Setup Guide](docs/OUTREACH_SETUP.md) - Get started in 5 minutes
+- 📚 [Full Documentation](docs/OUTREACH_IMPLEMENTATION.md) - Complete technical guide
+- 📅 [Calendar Recommendations](docs/CALENDAR_FOLLOWUP_RECOMMENDATION.md) - Follow-up system design
+
+
+### Tech Stack
+
+- **Frontend**: Next.js 16, TypeScript, Tailwind CSS
+- **Database**: Supabase (Postgres)
+- **Auth**: Supabase Auth (magic link + Google)
+- **Payments**: PayPal (planned)
+
+---
+
+### Scripts
+
+| Command | Description |
+|---------|-------------|
+| `npm run dev` | Start dev server |
+| `npm run build` | Production build |
+| `npm run seed:demo` | Seed 1,000 test influencers |
+| `npm run seed:full` | Seed 300,000 influencers |
+| `npm run lint` | Run ESLint |
