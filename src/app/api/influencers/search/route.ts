@@ -127,12 +127,8 @@ export async function GET(request: NextRequest) {
 
     // Niches filter (any match) - check if any niche in the array matches
     if (params.niches && params.niches.length > 0) {
-      // Build OR conditions - check if niches array contains any of our search niches
-      // Each niche needs to be a valid JSON array: ["niche"]
-      const orConditions = params.niches
-        .map(niche => `niches.cs.["${niche}"]`)
-        .join(',');
-      query = query.or(orConditions);
+      // Use overlaps operator to check if any niche matches
+      query = query.overlaps('niches', params.niches);
     }
 
     // Audience credibility
