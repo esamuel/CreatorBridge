@@ -9,5 +9,7 @@ export function createServiceClient() {
     return createSupabaseAdminClient();
 }
 
-// Alias for older code
-export const getServiceClient = createServiceClient;
+// Alias for older code - explicit export for Turbopack compatibility
+export function getServiceClient() {
+    return createSupabaseAdminClient();
+}
