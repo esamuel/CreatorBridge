@@ -44,6 +44,12 @@ CreatorBridge is an AI-powered workspace that helps brands discover, organize, a
   - 300K+ pre-seeded Instagram profiles
   - Advanced filters (followers, engagement, location, niche, etc.)
   - See [Multi-Platform Search Guide](docs/MULTI_PLATFORM_SEARCH.md) for setup
+- **Micro Influencer Audit System**: Comprehensive vetting framework with Reels metrics
+  - Track last 12 Reels performance (views, engagement, retention, saves, shares)
+  - Automated quality scoring (brand fit, safety, authenticity, growth stability)
+  - ROI calculations (CPV, CPM, CPE, ROAS estimates)
+  - Structured audit checklist with go/no-go/test decisions
+  - See [Audit System Guide](docs/AUDIT_SYSTEM.md) for details
 - **Lists CRM**: Save creators to lists, add tags and notes
 - **Influencer Dashboards**: Centralized view of each influencer with contact details, activity log, and notes
 - **Outreach Campaigns**: Create and manage email outreach campaigns with performance tracking
