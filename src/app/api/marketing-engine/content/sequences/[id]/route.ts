@@ -6,7 +6,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export async function GET(
     request: NextRequest,
-    { params }: { params: { id: string } }
+    { params }: { params: Promise<{ id: string }> }
 ) {
     try {
         const supabase = await createSupabaseServerClient();
@@ -41,7 +41,7 @@ export async function GET(
           voice_profile
         )
       `)
-            .eq('id', params.id)
+            .eq('id', (await params).id)
             .single();
 
         if (error || !sequence) {
@@ -71,7 +71,7 @@ export async function GET(
 
 export async function PATCH(
     request: NextRequest,
-    { params }: { params: { id: string } }
+    { params }: { params: Promise<{ id: string }> }
 ) {
     try {
         const supabase = await createSupabaseServerClient();
@@ -115,7 +115,7 @@ export async function PATCH(
         const { data: sequence, error } = await supabase
             .from('content_sequences')
             .update(filteredUpdates)
-            .eq('id', params.id)
+            .eq('id', (await params).id)
             .select()
             .single();
 
