@@ -5,11 +5,11 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 // Retrieve Reels performance data for an influencer
 export async function GET(
     request: NextRequest,
-    { params }: { params: { id: string } }
+    { params }: { params: Promise<{ id: string }> }
 ) {
     try {
         const supabase = await createSupabaseServerClient();
-        const { id: influencerId } = params;
+        const { id: influencerId } = await params;
 
         // Get query params
         const { searchParams } = new URL(request.url);
@@ -64,11 +64,11 @@ export async function GET(
 // Import Reels data for an influencer (bulk import)
 export async function POST(
     request: NextRequest,
-    { params }: { params: { id: string } }
+    { params }: { params: Promise<{ id: string }> }
 ) {
     try {
         const supabase = await createSupabaseServerClient();
-        const { id: influencerId } = params;
+        const { id: influencerId } = await params;
         const body = await request.json();
 
         const { reels } = body;

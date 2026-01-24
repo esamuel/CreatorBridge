@@ -18,11 +18,11 @@ import type {
 // Retrieve the latest audit for an influencer
 export async function GET(
     request: NextRequest,
-    { params }: { params: { id: string } }
+    { params }: { params: Promise<{ id: string }> }
 ) {
     try {
         const supabase = await createSupabaseServerClient();
-        const { id: influencerId } = params;
+        const { id: influencerId } = await params;
 
         // Get current user's workspace
         const {
@@ -92,11 +92,11 @@ export async function GET(
 // Create or update an audit for an influencer
 export async function POST(
     request: NextRequest,
-    { params }: { params: { id: string } }
+    { params }: { params: Promise<{ id: string }> }
 ) {
     try {
         const supabase = await createSupabaseServerClient();
-        const { id: influencerId } = params;
+        const { id: influencerId } = await params;
         const body = await request.json();
 
         // Get current user
@@ -257,11 +257,11 @@ export async function POST(
 // Update an existing audit
 export async function PATCH(
     request: NextRequest,
-    { params }: { params: { id: string } }
+    { params }: { params: Promise<{ id: string }> }
 ) {
     try {
         const supabase = await createSupabaseServerClient();
-        const { id: influencerId } = params;
+        const { id: influencerId } = await params;
         const body = await request.json();
 
         // Get current user
