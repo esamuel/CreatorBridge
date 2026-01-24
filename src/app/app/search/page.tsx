@@ -67,14 +67,26 @@ export default function SearchPage() {
   const [mobileFilters, setMobileFilters] = useState(false);
   const [creatorFiltersOpen, setCreatorFiltersOpen] = useState(false);
   const [audienceFiltersOpen, setAudienceFiltersOpen] = useState(false);
-  
+
   // Save to List state
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [selectedInfluencer, setSelectedInfluencer] = useState<Influencer | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [lists, setLists] = useState<List[]>([]);
   const [listsLoading, setListsLoading] = useState(false);
   const [instagramSourceId, setInstagramSourceId] = useState<string | null>(null);
   const [dataSourceError, setDataSourceError] = useState<string | null>(null);
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds(prev =>
+      prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]
+    );
+  };
+
+  const handleBulkSave = () => {
+    if (selectedIds.length === 0) return;
+    setShowSaveModal(true);
+  };
 
   // Fetch lists when modal opens
   useEffect(() => {
@@ -83,7 +95,7 @@ export default function SearchPage() {
       fetch("/api/lists")
         .then((res) => res.json())
         .then(({ data }) => setLists(data || []))
-        .catch(() => {})
+        .catch(() => { })
         .finally(() => setListsLoading(false));
     }
   }, [showSaveModal, lists.length]);
@@ -139,16 +151,19 @@ export default function SearchPage() {
   };
 
   const handleSaveToList = async (listId: string) => {
-    if (!selectedInfluencer) return;
+    const idsToSave = selectedInfluencer ? [selectedInfluencer.id] : selectedIds;
+    if (idsToSave.length === 0) return;
+
     try {
       const res = await fetch(`/api/lists/${listId}/influencers`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ influencer_id: selectedInfluencer.id }),
+        body: JSON.stringify(idsToSave.map(id => ({ influencer_id: id }))),
       });
       if (!res.ok) throw new Error("Failed to save");
       setShowSaveModal(false);
       setSelectedInfluencer(null);
+      setSelectedIds([]);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to save to list");
     }
@@ -178,10 +193,11 @@ export default function SearchPage() {
     setHasSearched(true);
     try {
       const normalizedQuery = (params.query || "").trim();
-      const wantsInstagramUsername =
-        params.platform === "instagram" && normalizedQuery.startsWith("@");
+      const wantsInstagramRemote =
+        params.platform === "instagram" &&
+        (normalizedQuery.startsWith("@") || normalizedQuery.startsWith("#"));
 
-      if (wantsInstagramUsername) {
+      if (wantsInstagramRemote) {
         if (!instagramSourceId) {
           throw new Error("Instagram data source is not configured yet.");
         }
@@ -191,6 +207,7 @@ export default function SearchPage() {
           body: JSON.stringify({
             source_id: instagramSourceId,
             query: normalizedQuery,
+            niches: params.niches,
           }),
         });
         if (!remoteRes.ok) {
@@ -233,8 +250,10 @@ export default function SearchPage() {
   }
 
   function selectNiche(niche: string) {
+    const queryWithHash = `#${niche}`;
+    setQuery(queryWithHash);
     updateFilter("niches", [niche]);
-    doSearch({ ...filters, niches: [niche], query, page: 1 });
+    doSearch({ ...filters, niches: [niche], query: queryWithHash, page: 1 });
   }
 
   function goToPage(page: number) {
@@ -595,8 +614,19 @@ export default function SearchPage() {
           </button>
 
           {error && (
-            <div className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">
-              {error}
+            <div className="mb-4 flex items-center justify-between rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">
+              <span>{error}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setHasSearched(false);
+                  setResults(null);
+                  setError(null);
+                }}
+                className="ml-4 font-medium underline hover:text-red-800 dark:hover:text-red-200"
+              >
+                Back to discovery
+              </button>
             </div>
           )}
 
@@ -680,8 +710,42 @@ export default function SearchPage() {
               ) : (
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   {results.data.map((inf) => (
-                    <InfluencerCard key={inf.id} influencer={inf} onSave={() => handleSaveClick(inf)} onViewReport={() => router.push(`/app/report/${inf.id}`)} />
+                    <InfluencerCard
+                      key={inf.id}
+                      influencer={inf}
+                      selected={selectedIds.includes(inf.id)}
+                      onToggle={() => toggleSelect(inf.id)}
+                      onSave={() => handleSaveClick(inf)}
+                      onViewReport={() => router.push(`/app/report/${inf.id}`)}
+                    />
                   ))}
+                </div>
+              )}
+
+              {/* Bulk Action Bar */}
+              {selectedIds.length > 0 && (
+                <div className="fixed bottom-8 left-1/2 z-50 -translate-x-1/2 animate-in fade-in slide-in-from-bottom-4">
+                  <div className="flex items-center gap-4 rounded-2xl bg-zinc-900 px-6 py-4 shadow-2xl dark:bg-white">
+                    <div className="text-sm font-semibold text-white dark:text-zinc-900">
+                      {selectedIds.length} creators selected
+                    </div>
+                    <div className="h-4 w-px bg-zinc-700 dark:bg-zinc-200" />
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={handleBulkSave}
+                        className="flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-emerald-600"
+                      >
+                        <BookmarkIcon />
+                        Save to List
+                      </button>
+                      <button
+                        onClick={() => setSelectedIds([])}
+                        className="px-3 py-2 text-sm font-medium text-zinc-400 hover:text-white dark:text-zinc-500 dark:hover:text-zinc-900"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -715,9 +779,10 @@ export default function SearchPage() {
       </div>
 
       {/* Save to List Modal */}
-      {showSaveModal && selectedInfluencer && (
+      {showSaveModal && (selectedInfluencer || selectedIds.length > 0) && (
         <SaveToListModal
           influencer={selectedInfluencer}
+          count={selectedIds.length}
           lists={lists}
           loading={listsLoading}
           onClose={() => { setShowSaveModal(false); setSelectedInfluencer(null); }}
@@ -732,13 +797,15 @@ export default function SearchPage() {
 // Save to List Modal Component
 function SaveToListModal({
   influencer,
+  count,
   lists,
   loading,
   onClose,
   onSave,
   onCreate,
 }: {
-  influencer: Influencer;
+  influencer: Influencer | null;
+  count: number;
   lists: List[];
   loading: boolean;
   onClose: () => void;
@@ -769,7 +836,11 @@ function SaveToListModal({
       <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-zinc-800">
         <h2 className="text-xl font-bold text-zinc-900 dark:text-white">Save to List</h2>
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-          Save <span className="font-medium text-zinc-900 dark:text-white">@{influencer.username}</span> to a list
+          {influencer ? (
+            <>Save <span className="font-medium text-zinc-900 dark:text-white">@{influencer.username}</span> to a list</>
+          ) : (
+            <>Save <span className="font-medium text-zinc-900 dark:text-white">{count} creators</span> to a list</>
+          )}
         </p>
 
         {loading ? (
@@ -848,23 +919,32 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className={`relative h-6 w-11 rounded-full transition-colors ${
-        checked ? "bg-emerald-500" : "bg-zinc-200 dark:bg-zinc-700"
-      }`}
+      className={`relative h-6 w-11 rounded-full transition-colors ${checked ? "bg-emerald-500" : "bg-zinc-200 dark:bg-zinc-700"
+        }`}
     >
       <span
-        className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
-          checked ? "translate-x-5" : "translate-x-0"
-        }`}
+        className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${checked ? "translate-x-5" : "translate-x-0"
+          }`}
       />
     </button>
   );
 }
 
 // Influencer Card Component - Matches reference design
-function InfluencerCard({ influencer: inf, onSave, onViewReport }: { influencer: Influencer; onSave: () => void; onViewReport: () => void }) {
-  const [selected, setSelected] = useState(false);
-  
+function InfluencerCard({
+  influencer: inf,
+  selected,
+  onToggle,
+  onSave,
+  onViewReport
+}: {
+  influencer: Influencer;
+  selected: boolean;
+  onToggle: () => void;
+  onSave: () => void;
+  onViewReport: () => void
+}) {
+
   return (
     <div className="group relative overflow-hidden rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm transition-all hover:shadow-lg dark:border-white/10 dark:bg-zinc-800/50">
       {/* Checkbox */}
@@ -872,8 +952,8 @@ function InfluencerCard({ influencer: inf, onSave, onViewReport }: { influencer:
         <input
           type="checkbox"
           checked={selected}
-          onChange={() => setSelected(!selected)}
-          className="h-5 w-5 rounded border-zinc-300 text-emerald-500 focus:ring-emerald-500"
+          onChange={onToggle}
+          className="h-5 w-5 rounded border-zinc-300 text-emerald-500 focus:ring-emerald-500 cursor-pointer"
         />
       </div>
 
@@ -892,7 +972,9 @@ function InfluencerCard({ influencer: inf, onSave, onViewReport }: { influencer:
           </div>
           {/* Platform icon */}
           <div className="absolute -bottom-1 -left-1 flex h-6 w-6 items-center justify-center rounded-full bg-white shadow-sm dark:bg-zinc-800">
-            <InstagramIcon />
+            {inf.platform?.toLowerCase() === "youtube" && <YouTubeIcon />}
+            {inf.platform?.toLowerCase() === "tiktok" && <TikTokIcon />}
+            {(inf.platform?.toLowerCase() === "instagram" || !inf.platform) && <InstagramIcon />}
           </div>
         </div>
 
@@ -1015,7 +1097,7 @@ function PlayIcon() {
 function InstagramIcon() {
   return (
     <svg className="h-5 w-5 text-pink-500" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/>
+      <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z" />
     </svg>
   );
 }
@@ -1023,7 +1105,7 @@ function InstagramIcon() {
 function TikTokIcon() {
   return (
     <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-5.2 1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V9.4a6.84 6.84 0 00-1-.05A6.33 6.33 0 005 20.1a6.34 6.34 0 0010.86-4.43v-7a8.16 8.16 0 004.77 1.52v-3.4a4.85 4.85 0 01-1-.1z"/>
+      <path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-5.2 1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V9.4a6.84 6.84 0 00-1-.05A6.33 6.33 0 005 20.1a6.34 6.34 0 0010.86-4.43v-7a8.16 8.16 0 004.77 1.52v-3.4a4.85 4.85 0 01-1-.1z" />
     </svg>
   );
 }
@@ -1031,7 +1113,7 @@ function TikTokIcon() {
 function YouTubeIcon() {
   return (
     <svg className="h-5 w-5 text-red-500" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M23.498 6.186a3.016 3.016 0 00-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 00.502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 002.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 002.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
+      <path d="M23.498 6.186a3.016 3.016 0 00-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 00.502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 002.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 002.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
     </svg>
   );
 }

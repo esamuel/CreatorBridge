@@ -3,65 +3,81 @@
 
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import type {
-    ProductGenerationRequest,
-    ProductGenerationResponse,
-    ProductType,
-    AudienceAnalysis,
-    ProductOutline,
-    PricingTier,
+  ProductGenerationRequest,
+  ProductGenerationResponse,
+  ProductType,
+  AudienceAnalysis,
+  ProductOutline,
+  PricingTier,
 } from '@/lib/marketing-engine/types';
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
 
 export class AIProductCreator {
-    private model = genAI.getGenerativeModel({ model: 'gemini-1.5-pro' });
+  private model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
 
-    /**
-     * Generate product ideas for an influencer based on their audience
-     */
-    async generateProductIdeas(request: ProductGenerationRequest): Promise<ProductGenerationResponse> {
-        const { influencerData, numberOfIdeas = 3 } = request;
+  /**
+   * Generate product ideas for an influencer based on their audience
+   */
+  async generateProductIdeas(request: ProductGenerationRequest): Promise<ProductGenerationResponse> {
+    const { influencerData, numberOfIdeas = 3 } = request;
 
-        const prompt = this.buildProductGenerationPrompt(influencerData, numberOfIdeas);
+    const prompt = this.buildProductGenerationPrompt(influencerData, numberOfIdeas);
 
-        try {
-            const result = await this.model.generateContent(prompt);
-            const response = result.response.text();
+    try {
+      const result = await this.model.generateContent(prompt);
+      const response = result.response.text();
 
-            // Parse the JSON response
-            const parsedResponse = this.parseProductResponse(response);
+      // Parse the JSON response
+      const parsedResponse = this.parseProductResponse(response);
 
-            return {
-                products: parsedResponse,
-                generatedAt: new Date().toISOString(),
-            };
-        } catch (error) {
-            console.error('Error generating product ideas:', error);
-            throw new Error('Failed to generate product ideas');
-        }
+      return {
+        products: parsedResponse,
+        generatedAt: new Date().toISOString(),
+      };
+    } catch (error) {
+      console.error('Error generating product ideas:', error);
+      throw new Error('Failed to generate product ideas');
     }
+  }
 
-    /**
-     * Build the prompt for product generation
-     */
-    private buildProductGenerationPrompt(influencerData: any, numberOfIdeas: number): string {
-        return `You are an expert product strategist for influencers. Analyze this influencer's data and generate ${numberOfIdeas} highly tailored digital product ideas.
+  /**
+   * Build the prompt for product generation
+   */
+  private buildProductGenerationPrompt(influencerData: any, numberOfIdeas: number): string {
+    const recentPostsText = influencerData.recent_posts?.length > 0
+      ? `RECENT CONTENT (Last 10 posts):\n${influencerData.recent_posts.map((p: any) => `- ${p.caption}`).join('\n')}`
+      : 'No recent content data available.';
 
-INFLUENCER DATA:
+    const nichesText = influencerData.niches?.length > 0
+      ? `NICHES: ${influencerData.niches.join(', ')}`
+      : `NICHE: ${influencerData.niche}`;
+
+    const sentimentText = influencerData.sentiment_score
+      ? `AUDIENCE SENTIMENT: ${influencerData.sentiment_score * 100}% Positive/Buying Intent.`
+      : '';
+
+    return `You are an expert product strategist for influencers. Analyze this influencer's data and generate ${numberOfIdeas} highly tailored digital product ideas.
+
+INFLUENCER PROFILE:
 - Username: @${influencerData.username}
 - Platform: ${influencerData.platform}
-- Followers: ${influencerData.followers?.toLocaleString()}
-- Engagement Rate: ${influencerData.engagement_rate}%
-- Niche: ${influencerData.niche}
 - Bio: ${influencerData.bio || 'Not provided'}
+- ${nichesText}
+- Follower Count: ${influencerData.followers?.toLocaleString()}
+- Engagement Rate: ${influencerData.engagement_rate}%
+- ${sentimentText}
+- Commercial Activity: ${influencerData.has_commercial_links ? 'Currently promoting other products/links' : 'No existing commercial links found (New opportunity!)'}
+
+${recentPostsText}
 
 TASK:
 Generate ${numberOfIdeas} product ideas that:
-1. Are perfectly aligned with their audience's needs and pain points
-2. Leverage the influencer's expertise and authority
-3. Have high revenue potential (realistic projections)
-4. Are feasible to create and launch within 30-60 days
-5. Stand out from competition
+1. Are perfectly aligned with their audience's needs and pain points as evidenced by their BIOS and CONTENT.
+2. Leverage the influencer's expertise and authority.
+3. Have high revenue potential (realistic projections).
+4. Are feasible to create and launch within 30-60 days.
+5. Stand out from competition in the specific niche.
 
 For each product idea, provide:
 
@@ -151,40 +167,40 @@ Return ONLY a valid JSON array with this exact structure (no markdown, no code b
 ]
 
 Generate ${numberOfIdeas} products following this exact structure. Be creative, specific, and data-driven.`;
+  }
+
+  /**
+   * Parse the AI response into structured product data
+   */
+  private parseProductResponse(response: string): any[] {
+    try {
+      // Remove markdown code blocks if present
+      let cleanedResponse = response.trim();
+      if (cleanedResponse.startsWith('```json')) {
+        cleanedResponse = cleanedResponse.replace(/```json\n?/g, '').replace(/```\n?/g, '');
+      } else if (cleanedResponse.startsWith('```')) {
+        cleanedResponse = cleanedResponse.replace(/```\n?/g, '');
+      }
+
+      const products = JSON.parse(cleanedResponse);
+
+      if (!Array.isArray(products)) {
+        throw new Error('Response is not an array');
+      }
+
+      return products;
+    } catch (error) {
+      console.error('Error parsing product response:', error);
+      console.error('Raw response:', response);
+      throw new Error('Failed to parse AI response');
     }
+  }
 
-    /**
-     * Parse the AI response into structured product data
-     */
-    private parseProductResponse(response: string): any[] {
-        try {
-            // Remove markdown code blocks if present
-            let cleanedResponse = response.trim();
-            if (cleanedResponse.startsWith('```json')) {
-                cleanedResponse = cleanedResponse.replace(/```json\n?/g, '').replace(/```\n?/g, '');
-            } else if (cleanedResponse.startsWith('```')) {
-                cleanedResponse = cleanedResponse.replace(/```\n?/g, '');
-            }
-
-            const products = JSON.parse(cleanedResponse);
-
-            if (!Array.isArray(products)) {
-                throw new Error('Response is not an array');
-            }
-
-            return products;
-        } catch (error) {
-            console.error('Error parsing product response:', error);
-            console.error('Raw response:', response);
-            throw new Error('Failed to parse AI response');
-        }
-    }
-
-    /**
-     * Analyze audience for a specific influencer
-     */
-    async analyzeAudience(influencerData: any): Promise<AudienceAnalysis> {
-        const prompt = `Analyze this influencer's audience and provide detailed insights.
+  /**
+   * Analyze audience for a specific influencer
+   */
+  async analyzeAudience(influencerData: any): Promise<AudienceAnalysis> {
+    const prompt = `Analyze this influencer's audience and provide detailed insights.
 
 INFLUENCER DATA:
 - Username: @${influencerData.username}
@@ -226,33 +242,33 @@ Provide a detailed audience analysis in JSON format:
 
 Return ONLY valid JSON, no markdown.`;
 
-        try {
-            const result = await this.model.generateContent(prompt);
-            const response = result.response.text();
+    try {
+      const result = await this.model.generateContent(prompt);
+      const response = result.response.text();
 
-            let cleanedResponse = response.trim();
-            if (cleanedResponse.startsWith('```json')) {
-                cleanedResponse = cleanedResponse.replace(/```json\n?/g, '').replace(/```\n?/g, '');
-            } else if (cleanedResponse.startsWith('```')) {
-                cleanedResponse = cleanedResponse.replace(/```\n?/g, '');
-            }
+      let cleanedResponse = response.trim();
+      if (cleanedResponse.startsWith('```json')) {
+        cleanedResponse = cleanedResponse.replace(/```json\n?/g, '').replace(/```\n?/g, '');
+      } else if (cleanedResponse.startsWith('```')) {
+        cleanedResponse = cleanedResponse.replace(/```\n?/g, '');
+      }
 
-            return JSON.parse(cleanedResponse);
-        } catch (error) {
-            console.error('Error analyzing audience:', error);
-            throw new Error('Failed to analyze audience');
-        }
+      return JSON.parse(cleanedResponse);
+    } catch (error) {
+      console.error('Error analyzing audience:', error);
+      throw new Error('Failed to analyze audience');
     }
+  }
 
-    /**
-     * Refine a product idea based on feedback
-     */
-    async refineProduct(
-        originalProduct: any,
-        feedback: string,
-        influencerData: any
-    ): Promise<any> {
-        const prompt = `You are refining a product idea based on user feedback.
+  /**
+   * Refine a product idea based on feedback
+   */
+  async refineProduct(
+    originalProduct: any,
+    feedback: string,
+    influencerData: any
+  ): Promise<any> {
+    const prompt = `You are refining a product idea based on user feedback.
 
 ORIGINAL PRODUCT:
 ${JSON.stringify(originalProduct, null, 2)}
@@ -270,23 +286,23 @@ Update the product based on the feedback while maintaining the same JSON structu
 
 Return ONLY the updated product as valid JSON (same structure as original), no markdown.`;
 
-        try {
-            const result = await this.model.generateContent(prompt);
-            const response = result.response.text();
+    try {
+      const result = await this.model.generateContent(prompt);
+      const response = result.response.text();
 
-            let cleanedResponse = response.trim();
-            if (cleanedResponse.startsWith('```json')) {
-                cleanedResponse = cleanedResponse.replace(/```json\n?/g, '').replace(/```\n?/g, '');
-            } else if (cleanedResponse.startsWith('```')) {
-                cleanedResponse = cleanedResponse.replace(/```\n?/g, '');
-            }
+      let cleanedResponse = response.trim();
+      if (cleanedResponse.startsWith('```json')) {
+        cleanedResponse = cleanedResponse.replace(/```json\n?/g, '').replace(/```\n?/g, '');
+      } else if (cleanedResponse.startsWith('```')) {
+        cleanedResponse = cleanedResponse.replace(/```\n?/g, '');
+      }
 
-            return JSON.parse(cleanedResponse);
-        } catch (error) {
-            console.error('Error refining product:', error);
-            throw new Error('Failed to refine product');
-        }
+      return JSON.parse(cleanedResponse);
+    } catch (error) {
+      console.error('Error refining product:', error);
+      throw new Error('Failed to refine product');
     }
+  }
 }
 
 // Export singleton instance

@@ -97,17 +97,17 @@ const INTERESTS = [
 
 export function generateMockReport(influencer: Influencer): InfluencerReport {
   const rand = seededRandom(influencer.id);
-  
+
   // Determine primary niche for hashtag selection
   const primaryNiche = influencer.niches?.[0]?.toLowerCase() || "default";
   const nicheHashtags = HASHTAG_POOLS[primaryNiche] || HASHTAG_POOLS.default;
-  
+
   // Generate follower types (should sum to ~100%)
   const realFollowers = 60 + rand() * 20; // 60-80%
   const massFollowers = 5 + rand() * 15;  // 5-20%
   const influencersPercent = 2 + rand() * 6; // 2-8%
   const suspicious = 100 - realFollowers - massFollowers - influencersPercent;
-  
+
   // Generate follower history (last 7 months)
   const now = new Date();
   const baseFollowers = influencer.followers * 0.85;
@@ -121,7 +121,7 @@ export function generateMockReport(influencer: Influencer): InfluencerReport {
       followers: Math.round(baseFollowers + (influencer.followers - baseFollowers) * growth * variance),
     };
   });
-  
+
   // Generate age/gender distribution
   const malePercent = 30 + rand() * 50; // 30-80%
   const femalePercent = 100 - malePercent - 8 - rand() * 5; // rest minus unlisted
@@ -132,7 +132,7 @@ export function generateMockReport(influencer: Influencer): InfluencerReport {
     { range: "35-44", female: 1 + rand() * 3, male: 2 + rand() * 5 },
     { range: "45-64", female: 0.5 + rand() * 2, male: 1 + rand() * 3 },
   ];
-  
+
   // Generate countries
   const countryCount = 5 + Math.floor(rand() * 5);
   let remainingPct = 100;
@@ -141,7 +141,7 @@ export function generateMockReport(influencer: Influencer): InfluencerReport {
     remainingPct -= pct;
     return { ...c, percentage: Math.round(pct * 100) / 100 };
   }).sort((a, b) => b.percentage - a.percentage);
-  
+
   // Generate cities
   const cityCount = 5 + Math.floor(rand() * 3);
   const cities = CITIES.slice(0, cityCount).map((c, i) => ({
@@ -149,7 +149,7 @@ export function generateMockReport(influencer: Influencer): InfluencerReport {
     country_flag: c.flag,
     percentage: Math.round((0.5 + rand() * 3) * 100) / 100,
   })).sort((a, b) => b.percentage - a.percentage);
-  
+
   // Generate languages
   let langRemaining = 100;
   const langCount = 8 + Math.floor(rand() * 6);
@@ -158,7 +158,7 @@ export function generateMockReport(influencer: Influencer): InfluencerReport {
     langRemaining -= pct;
     return { name, percentage: Math.round(pct * 100) / 100 };
   }).sort((a, b) => b.percentage - a.percentage);
-  
+
   // Generate ethnicities
   const ethnicities = [
     { name: "White / Caucasian", percentage: 50 + rand() * 20, color: "#4ade80" },
@@ -166,24 +166,24 @@ export function generateMockReport(influencer: Influencer): InfluencerReport {
     { name: "Asian", percentage: 8 + rand() * 12, color: "#fbbf24" },
     { name: "Hispanic", percentage: 4 + rand() * 10, color: "#818cf8" },
   ];
-  
+
   // Generate hashtags (mix of niche + general)
   const hashtagCount = 8 + Math.floor(rand() * 6);
   const hashtags = [...nicheHashtags, ...HASHTAG_POOLS.default]
     .sort(() => rand() - 0.5)
     .slice(0, hashtagCount);
-  
+
   // Generate mentions
   const mentionCount = 10 + Math.floor(rand() * 15);
   const mentions = MENTION_POOLS
     .sort(() => rand() - 0.5)
     .slice(0, mentionCount)
     .map(username => ({ username, url: `https://instagram.com/${username.slice(1)}` }));
-  
+
   // Generate interests
   const interestCount = 4 + Math.floor(rand() * 4);
   const interests = INTERESTS.sort(() => rand() - 0.5).slice(0, interestCount);
-  
+
   // Generate notable followers
   const notableCount = 8 + Math.floor(rand() * 6);
   const notable = NOTABLE_INFLUENCERS
@@ -191,11 +191,14 @@ export function generateMockReport(influencer: Influencer): InfluencerReport {
     .slice(0, notableCount)
     .map(n => ({ ...n, avatar_url: null }));
 
+  // Calculate growth variable so we can use it in risk analysis
+  const followersGrowth = Math.round((-2 + rand() * 12) * 100) / 100;
+
   return {
     id: `report-${influencer.id}`,
     influencer_id: influencer.id,
     generated_at: new Date().toISOString(),
-    
+
     profile: {
       username: influencer.username,
       full_name: influencer.full_name || influencer.username,
@@ -204,14 +207,20 @@ export function generateMockReport(influencer: Influencer): InfluencerReport {
       verified: rand() > 0.3, // 70% chance verified
       bio: influencer.bio,
     },
-    
+
     metrics: {
       followers: influencer.followers,
-      followers_growth: Math.round((2 + rand() * 8) * 100) / 100, // 2-10%
+      followers_growth: followersGrowth, // -2% to +10%
       engagement_rate: influencer.engagement_rate,
       credibility_score: Math.round((70 + rand() * 20) * 100) / 100, // 70-90%
     },
-    
+
+    risk_analysis: {
+      purchased_followers: suspicious > 25 || rand() < 0.1,
+      bot_comments: rand() < 0.15,
+      declining_followers: followersGrowth < 0,
+    },
+
     highlights: {
       total_posts: 100 + Math.floor(rand() * 500),
       avg_likes: Math.round(influencer.avg_likes || influencer.followers * 0.05),
@@ -219,18 +228,18 @@ export function generateMockReport(influencer: Influencer): InfluencerReport {
       avg_reel_views: Math.round(influencer.followers * (0.5 + rand() * 1.5)),
       sponsored_performance: Math.round((0.8 + rand() * 1.5) * 100) / 100,
     },
-    
+
     follower_types: {
       real_followers: Math.round(realFollowers * 10) / 10,
       mass_followers: Math.round(massFollowers * 10) / 10,
       influencers: Math.round(influencersPercent * 10) / 10,
       suspicious: Math.round(suspicious * 10) / 10,
     },
-    
+
     hashtags,
     top_mentions: mentions,
     top_interests: interests,
-    
+
     audience: {
       gender: {
         female: Math.round(femalePercent * 100) / 100,
@@ -247,7 +256,7 @@ export function generateMockReport(influencer: Influencer): InfluencerReport {
       cities,
       languages,
     },
-    
+
     follower_history: followerHistory,
     notable_followers: notable,
   };

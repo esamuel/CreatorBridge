@@ -82,7 +82,7 @@ export default function HomeDashboardPage() {
         <div className="grid gap-4 md:grid-cols-3">
           {/* Product Creator */}
           <Link href="/app/marketing-engine/products/new" className="group">
-            <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-purple-500 to-purple-700 p-6 shadow-lg transition-all duration-300 hover:shadow-2xl hover:shadow-purple-500/50">
+            <div className="relative h-full overflow-hidden rounded-3xl bg-gradient-to-br from-purple-500 to-purple-700 p-6 shadow-lg transition-all duration-300 hover:shadow-2xl hover:shadow-purple-500/50">
               <div className="relative z-10">
                 <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm transition-transform group-hover:scale-110">
                   <Lightbulb className="h-6 w-6 text-white" />
@@ -102,7 +102,7 @@ export default function HomeDashboardPage() {
 
           {/* Content Generator */}
           <Link href="/app/marketing-engine/content/new" className="group">
-            <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-blue-500 to-blue-700 p-6 shadow-lg transition-all duration-300 hover:shadow-2xl hover:shadow-blue-500/50">
+            <div className="relative h-full overflow-hidden rounded-3xl bg-gradient-to-br from-blue-500 to-blue-700 p-6 shadow-lg transition-all duration-300 hover:shadow-2xl hover:shadow-blue-500/50">
               <div className="relative z-10">
                 <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm transition-transform group-hover:scale-110">
                   <Sparkles className="h-6 w-6 text-white" />
@@ -122,7 +122,7 @@ export default function HomeDashboardPage() {
 
           {/* Performance Hub */}
           <Link href="/app/marketing-engine/performance" className="group">
-            <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-green-500 to-emerald-700 p-6 shadow-lg transition-all duration-300 hover:shadow-2xl hover:shadow-green-500/50">
+            <div className="relative h-full overflow-hidden rounded-3xl bg-gradient-to-br from-green-500 to-emerald-700 p-6 shadow-lg transition-all duration-300 hover:shadow-2xl hover:shadow-green-500/50">
               <div className="relative z-10">
                 <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm transition-transform group-hover:scale-110">
                   <TrendingUp className="h-6 w-6 text-white" />
@@ -142,64 +142,8 @@ export default function HomeDashboardPage() {
         </div>
       </section>
 
+      {/* Credits Section */}
       <section className="grid gap-4 md:grid-cols-3">
-        <div className="rounded-3xl border border-zinc-200/70 bg-white/70 p-6 shadow-sm backdrop-blur dark:border-white/10 dark:bg-white/5 md:col-span-2">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <div className="text-sm font-semibold">Quick start</div>
-              <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">
-                Watch a 2-minute walkthrough and start building your first list.
-              </p>
-            </div>
-            <div className="rounded-full border border-indigo-200/60 bg-white/70 px-3 py-1 text-xs font-semibold text-zinc-900 shadow-sm backdrop-blur dark:border-white/10 dark:bg-black/20 dark:text-white">
-              Phase 1
-            </div>
-          </div>
-
-          <div className="mt-4 aspect-video w-full rounded-2xl border border-zinc-200/70 bg-gradient-to-br from-white/70 to-white/30 shadow-sm backdrop-blur dark:border-white/10 dark:bg-black/20" />
-
-          <div className="mt-4 flex flex-wrap gap-2 text-sm">
-            <a
-              className="rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-900 hover:bg-zinc-50 dark:border-white/10 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
-              href="#"
-            >
-              Docs
-            </a>
-            <a
-              className="rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-900 hover:bg-zinc-50 dark:border-white/10 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
-              href="#"
-            >
-              Support
-            </a>
-            <a
-              className="rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-900 hover:bg-zinc-50 dark:border-white/10 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
-              href="#"
-            >
-              Chrome Extension
-            </a>
-          </div>
-
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            {[
-              { k: "1", t: "Search creators", d: "Keywords, hashtags, handles" },
-              { k: "2", t: "Save to lists", d: "Tags + notes + status" },
-              { k: "3", t: "Run outreach", d: "Pipeline stages + tasks" },
-            ].map((s) => (
-              <div
-                key={s.k}
-                className="rounded-2xl border border-zinc-200/70 bg-white/60 p-4 shadow-sm backdrop-blur dark:border-white/10 dark:bg-black/20"
-              >
-                <div className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-                  Step {s.k}
-                </div>
-                <div className="mt-1 text-sm font-semibold">{s.t}</div>
-                <div className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">
-                  {s.d}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
 
         <div className="rounded-3xl border border-zinc-200/70 bg-white/70 p-6 shadow-sm backdrop-blur dark:border-white/10 dark:bg-white/5">
           <div className="text-sm font-semibold">Credits</div>

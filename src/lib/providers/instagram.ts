@@ -1,4 +1,5 @@
 import type { InfluencerProviderAdapter, ProviderInfluencer, ProviderSearchQuery, ProviderSearchResult } from "@/lib/providers/types";
+import { getDirectoryUsernames } from "./instagram-directory";
 
 const INSTAGRAM_GRAPH_BASE_URL = "https://graph.facebook.com/v19.0";
 
@@ -175,25 +176,9 @@ function getAverageEngagement(media: InstagramMedia[]): { avgLikes: number; avgC
   };
 }
 
-async function searchInstagram(query: ProviderSearchQuery): Promise<ProviderSearchResult> {
-  const accessToken = process.env.INSTAGRAM_GRAPH_ACCESS_TOKEN;
-  const igUserId = process.env.INSTAGRAM_GRAPH_USER_ID;
-
-  if (!accessToken || !igUserId) {
-    throw new Error("Missing Instagram Graph env. Set INSTAGRAM_GRAPH_ACCESS_TOKEN and INSTAGRAM_GRAPH_USER_ID.");
-  }
-
-  if (!query.query) {
-    throw new Error("Instagram search requires a username query.");
-  }
-
-  const username = normalizeUsername(query.query);
-  if (!username) {
-    throw new Error("Instagram search requires a valid username.");
-  }
-
+async function fetchInstagramProfile(username: string, userId: string, accessToken: string, requestedNiches?: string[]): Promise<ProviderInfluencer | null> {
   // Request comprehensive profile data including recent media
-  // We fetch last 25 posts to calculate accurate engagement metrics
+  // We fetch last 50 posts to calculate accurate engagement metrics (Increased from 25)
   const fields = [
     "id",
     "username",
@@ -205,84 +190,140 @@ async function searchInstagram(query: ProviderSearchQuery): Promise<ProviderSear
     "media_count",
     "website",
     // Fetch recent media with engagement metrics
-    "media.limit(25){id,caption,media_type,media_url,permalink,timestamp,like_count,comments_count}",
+    "media.limit(50){id,caption,media_type,media_url,permalink,timestamp,like_count,comments_count}",
   ].join(",");
 
-  const url = new URL(`${INSTAGRAM_GRAPH_BASE_URL}/${igUserId}`);
+  const url = new URL(`${INSTAGRAM_GRAPH_BASE_URL}/${userId}`);
   url.searchParams.set("fields", `business_discovery.username(${username}){${fields}}`);
   url.searchParams.set("access_token", accessToken);
 
-  const response = await fetch(url.toString(), {
-    method: "GET",
-    headers: { "Content-Type": "application/json" },
-  });
+  try {
+    const response = await fetch(url.toString(), {
+      method: "GET",
+      headers: { "Content-Type": "application/json" },
+    });
 
-  if (!response.ok) {
-    const errorBody = await response.text();
-    throw new Error(`Instagram Graph error: ${response.status} ${errorBody}`);
+    if (!response.ok) {
+      console.warn(`Failed to fetch profile for ${username}: ${response.status}`);
+      return null;
+    }
+
+    const payload = await response.json();
+    const profile: InstagramBusinessDiscovery | undefined = payload?.business_discovery;
+
+    if (!profile?.username) {
+      return null;
+    }
+
+    // Calculate engagement metrics from actual post data
+    const media = profile.media?.data || [];
+    const followers = profile.followers_count || 0;
+    const engagementRate = calculateEngagementRate(media, followers);
+    const { avgLikes, avgComments } = getAverageEngagement(media);
+
+    // Automatically detect niches from bio and post captions
+    const autoDetectedNiches = detectNiches(profile.biography, media);
+
+    // Combine query niches (if any) with auto-detected niches
+    const allNiches = [...new Set([...(requestedNiches || []), ...autoDetectedNiches])];
+
+    // Extract recent post data for additional context
+    const recentPosts = media.slice(0, 10).map(post => ({
+      id: post.id,
+      caption: post.caption?.substring(0, 100), // First 100 chars
+      type: post.media_type,
+      url: post.permalink,
+      timestamp: post.timestamp,
+      likes: post.like_count,
+      comments: post.comments_count,
+    }));
+
+    return {
+      external_id: profile.id || profile.username,
+      platform: "instagram",
+      username: profile.username,
+      full_name: profile.name ?? null,
+      avatar_url: profile.profile_picture_url ?? null,
+      bio: profile.biography ?? null,
+      followers: followers,
+      following: profile.follows_count ?? null,
+      posts_count: profile.media_count ?? null,
+      website_url: profile.website ?? null,
+      engagement_rate: engagementRate > 0 ? engagementRate : null,
+      avg_likes: avgLikes > 0 ? avgLikes : null,
+      avg_comments: avgComments > 0 ? avgComments : null,
+      raw: {
+        provider: "instagram_graph",
+        profile_url: `https://www.instagram.com/${profile.username}/`,
+        business_discovery: profile,
+        recent_posts: recentPosts,
+        engagement_metrics: {
+          engagement_rate: engagementRate,
+          avg_likes: avgLikes,
+          avg_comments: avgComments,
+          posts_analyzed: media.length,
+        },
+        detected_niches: autoDetectedNiches, // Store what was auto-detected
+      },
+      niches: allNiches, // Use combined niches
+    };
+  } catch (error) {
+    console.warn(`Error processing profile ${username}`, error);
+    return null;
+  }
+}
+
+async function searchInstagram(query: ProviderSearchQuery): Promise<ProviderSearchResult> {
+  const accessToken = process.env.INSTAGRAM_GRAPH_ACCESS_TOKEN;
+  const igUserId = process.env.INSTAGRAM_GRAPH_USER_ID;
+
+  if (!accessToken || !igUserId) {
+    throw new Error("Missing Instagram Graph env. Set INSTAGRAM_GRAPH_ACCESS_TOKEN and INSTAGRAM_GRAPH_USER_ID.");
   }
 
-  const payload = await response.json();
-  const profile: InstagramBusinessDiscovery | undefined = payload?.business_discovery;
+  const rawQuery = (query.query || "").trim();
+  if (!rawQuery) {
+    throw new Error("Instagram search requires a query (username or keyword).");
+  }
 
-  if (!profile?.username) {
+  // Check if it's a direct username search
+  const isUsernameSearch = rawQuery.startsWith("@");
+
+  if (isUsernameSearch) {
+    const username = normalizeUsername(rawQuery);
+    const profile = await fetchInstagramProfile(username, igUserId, accessToken, query.niches);
+    return { influencers: profile ? [profile] : [] };
+  }
+
+  // Directory Fallback for Keywords/Hashtags
+  const tag = rawQuery.replace(/^#/, "").replace(/\s+/g, "");
+  const usernames = getDirectoryUsernames(tag);
+
+  if (usernames.length === 0) {
     return { influencers: [] };
   }
 
-  // Calculate engagement metrics from actual post data
-  const media = profile.media?.data || [];
-  const followers = profile.followers_count || 0;
-  const engagementRate = calculateEngagementRate(media, followers);
-  const { avgLikes, avgComments } = getAverageEngagement(media);
+  const limit = query.limit ? Math.min(query.limit, 20) : 10;
 
-  // Automatically detect niches from bio and post captions
-  const autoDetectedNiches = detectNiches(profile.biography, media);
+  const results: ProviderInfluencer[] = [];
+  const validUsernames = usernames.slice(0, limit + 5);
 
-  // Combine query niches (if any) with auto-detected niches
-  const allNiches = [...new Set([...(query.niches || []), ...autoDetectedNiches])];
+  const BATCH_SIZE = 5;
+  for (let i = 0; i < validUsernames.length; i += BATCH_SIZE) {
+    if (results.length >= limit) break;
 
-  // Extract recent post data for additional context
-  const recentPosts = media.slice(0, 10).map(post => ({
-    id: post.id,
-    caption: post.caption?.substring(0, 100), // First 100 chars
-    type: post.media_type,
-    url: post.permalink,
-    timestamp: post.timestamp,
-    likes: post.like_count,
-    comments: post.comments_count,
-  }));
+    const batch = validUsernames.slice(i, i + BATCH_SIZE);
+    if (i > 0) await new Promise(r => setTimeout(r, 200));
 
-  const influencer: ProviderInfluencer = {
-    external_id: profile.id || profile.username,
-    platform: "instagram",
-    username: profile.username,
-    full_name: profile.name ?? null,
-    avatar_url: profile.profile_picture_url ?? null,
-    bio: profile.biography ?? null,
-    followers: followers,
-    following: profile.follows_count ?? null,
-    posts_count: profile.media_count ?? null,
-    website_url: profile.website ?? null,
-    engagement_rate: engagementRate > 0 ? engagementRate : null,
-    avg_likes: avgLikes > 0 ? avgLikes : null,
-    avg_comments: avgComments > 0 ? avgComments : null,
-    raw: {
-      provider: "instagram_graph",
-      profile_url: `https://www.instagram.com/${profile.username}/`,
-      business_discovery: profile,
-      recent_posts: recentPosts,
-      engagement_metrics: {
-        engagement_rate: engagementRate,
-        avg_likes: avgLikes,
-        avg_comments: avgComments,
-        posts_analyzed: media.length,
-      },
-      detected_niches: autoDetectedNiches, // Store what was auto-detected
-    },
-    niches: allNiches, // Use combined niches
-  };
+    const tasks = batch.map(u => fetchInstagramProfile(u, igUserId, accessToken, query.niches));
+    const profiles = await Promise.all(tasks);
 
-  return { influencers: [influencer] };
+    for (const p of profiles) {
+      if (p) results.push(p);
+    }
+  }
+
+  return { influencers: results };
 }
 
 export const instagramAdapter: InfluencerProviderAdapter = {

@@ -8,3 +8,6 @@ import { createSupabaseAdminClient } from './server';
 export function createServiceClient() {
     return createSupabaseAdminClient();
 }
+
+// Alias for older code
+export const getServiceClient = createServiceClient;

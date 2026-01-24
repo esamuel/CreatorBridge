@@ -8,10 +8,10 @@ import { analyzeInfluencerVoice, getSamplePosts } from '@/lib/content/voice-anal
 
 export async function POST(
     request: NextRequest,
-    { params }: { params: { id: string } }
+    { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const influencerId = params.id;
+        const { id: influencerId } = await params;
         const body = await request.json();
 
         // Get sample posts from request or fetch mock data
@@ -42,12 +42,12 @@ export async function POST(
 
 export async function GET(
     request: NextRequest,
-    { params }: { params: { id: string } }
+    { params }: { params: Promise<{ id: string }> }
 ) {
     try {
         const { getServiceClient } = await import('@/lib/supabase/service-client');
         const supabase = getServiceClient();
-        const influencerId = params.id;
+        const { id: influencerId } = await params;
 
         // Get existing voice profile
         const { data: profile, error } = await supabase

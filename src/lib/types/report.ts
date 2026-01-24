@@ -4,7 +4,7 @@ export interface InfluencerReport {
   id: string;
   influencer_id: string;
   generated_at: string;
-  
+
   // Basic Info
   profile: {
     username: string;
@@ -14,7 +14,7 @@ export interface InfluencerReport {
     verified: boolean;
     bio: string | null;
   };
-  
+
   // Key Metrics
   metrics: {
     followers: number;
@@ -22,7 +22,14 @@ export interface InfluencerReport {
     engagement_rate: number;
     credibility_score: number;
   };
-  
+
+  // Risk Analysis (Disqualification Signs)
+  risk_analysis: {
+    purchased_followers: boolean;
+    bot_comments: boolean;
+    declining_followers: boolean;
+  };
+
   // Highlights
   highlights: {
     total_posts: number;
@@ -31,7 +38,7 @@ export interface InfluencerReport {
     avg_reel_views: number;
     sponsored_performance: number; // %
   };
-  
+
   // Follower Types
   follower_types: {
     real_followers: number;
@@ -39,12 +46,12 @@ export interface InfluencerReport {
     influencers: number;
     suspicious: number;
   };
-  
+
   // Hashtags & Mentions
   hashtags: string[];
   top_mentions: Array<{ username: string; url: string }>;
   top_interests: string[];
-  
+
   // Audience Demographics
   audience: {
     gender: {
@@ -78,13 +85,13 @@ export interface InfluencerReport {
       percentage: number;
     }>;
   };
-  
+
   // Follower Growth History
   follower_history: Array<{
     date: string;
     followers: number;
   }>;
-  
+
   // Notable Followers
   notable_followers: Array<{
     username: string;

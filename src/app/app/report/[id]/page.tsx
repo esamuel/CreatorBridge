@@ -1,9 +1,13 @@
 "use client";
 
+import AuditTab from "@/components/audit/AuditTab";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import type { InfluencerReport } from "@/lib/types/report";
+import type { List } from "@/lib/types/list";
+import { LIST_COLORS } from "@/lib/types/list";
+
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   BarChart, Bar, PieChart, Pie, Cell, Legend,
@@ -12,10 +16,53 @@ import {
 export default function ReportPage() {
   const params = useParams();
   const influencerId = params.id as string;
-  
+
   const [report, setReport] = useState<InfluencerReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [similarInfluencers, setSimilarInfluencers] = useState<any[]>([]);
+  const [similarLoading, setSimilarLoading] = useState(false);
+  const [showSaveModal, setShowSaveModal] = useState(false);
+  const [lists, setLists] = useState<List[]>([]);
+  const [listsLoading, setListsLoading] = useState(false);
+
+  const fetchLists = useCallback(async () => {
+    try {
+      setListsLoading(true);
+      const res = await fetch("/api/lists");
+      if (!res.ok) throw new Error("Failed to fetch lists");
+      const { data } = await res.json();
+      setLists(data || []);
+    } catch (e) {
+      console.error("Failed to load lists", e);
+    } finally {
+      setListsLoading(false);
+    }
+  }, []);
+
+  const handleSaveToList = async (listId: string) => {
+    try {
+      const res = await fetch(`/api/lists/${listId}/influencers`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ influencer_id: influencerId }),
+      });
+
+      if (!res.ok) throw new Error("Failed to save to list");
+
+      // Success feedback (could be a toast, using alert for simple MVP or just close modal)
+      setShowSaveModal(false);
+      alert("Successfully saved to list!");
+    } catch (e) {
+      alert("Failed to save to list. Please try again.");
+      console.error(e);
+    }
+  };
+
+  const openSaveModal = () => {
+    fetchLists();
+    setShowSaveModal(true);
+  };
 
   const fetchReport = useCallback(async () => {
     try {
@@ -31,9 +78,25 @@ export default function ReportPage() {
     }
   }, [influencerId]);
 
+  const fetchSimilarInfluencers = useCallback(async () => {
+    try {
+      setSimilarLoading(true);
+      const res = await fetch(`/api/influencers/${influencerId}/similar`);
+      if (!res.ok) throw new Error("Failed to fetch similar influencers");
+      const { data } = await res.json();
+      setSimilarInfluencers(data || []);
+    } catch (e) {
+      console.error("Failed to load similar influencers:", e);
+      setSimilarInfluencers([]);
+    } finally {
+      setSimilarLoading(false);
+    }
+  }, [influencerId]);
+
   useEffect(() => {
     fetchReport();
-  }, [fetchReport]);
+    fetchSimilarInfluencers();
+  }, [fetchReport, fetchSimilarInfluencers]);
 
   if (loading) {
     return (
@@ -64,46 +127,76 @@ export default function ReportPage() {
       </Link>
 
       {/* Profile Header */}
-      <ProfileHeader report={report} />
+      <ProfileHeader report={report} onSave={openSaveModal} />
 
-      {/* Highlights */}
-      <HighlightsSection report={report} />
+      {/* Disqualification Signs (Risk Analysis) - Only show if we have a score */}
+      {report.metrics.credibility_score > 0 && <DisqualificationSignsSection report={report} />}
+
+      {/* Highlights - Only show if valid numbers */}
+      {report.highlights.total_posts > 0 && <HighlightsSection report={report} />}
 
       {/* Hashtags & Mentions */}
-      <HashtagsMentionsSection report={report} />
+      {(report.hashtags?.length > 0 || report.top_mentions?.length > 0 || report.top_interests?.length > 0) && (
+        <HashtagsMentionsSection report={report} />
+      )}
 
       {/* Audience Details */}
+      {(report.audience?.age_groups?.length > 0 || report.audience?.countries?.length > 0 || report.follower_history?.length > 0) && (
+        <section className="space-y-6">
+          <div className="h-3 rounded-full bg-gradient-to-r from-amber-100 to-amber-50 dark:from-amber-500/20 dark:to-transparent" />
+          <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">Audience Details</h2>
+
+          {/* Follower Types */}
+          {report.follower_types?.real_followers > 0 && <FollowerTypesSection report={report} />}
+
+          {/* Follower Growth Chart */}
+          {report.follower_history?.length > 0 && <FollowerGrowthChart report={report} />}
+
+          {/* Age & Gender */}
+          {report.audience.age_groups?.length > 0 && <AgeGenderChart report={report} />}
+
+          {/* Ethnicities */}
+          {report.audience.ethnicities?.length > 0 && <EthnicitiesChart report={report} />}
+
+          {/* Location */}
+          {(report.audience.countries?.length > 0 || report.audience.cities?.length > 0) && <LocationSection report={report} />}
+
+          {/* Languages */}
+          {report.audience.languages?.length > 0 && <LanguagesSection report={report} />}
+
+          {/* Notable Followers */}
+          {report.notable_followers?.length > 0 && <NotableFollowersSection report={report} />}
+        </section>
+      )}
+
+      {/* Audit Section */}
       <section className="space-y-6">
-        <div className="h-3 rounded-full bg-gradient-to-r from-amber-100 to-amber-50 dark:from-amber-500/20 dark:to-transparent" />
-        <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">Audience Details</h2>
-        
-        {/* Follower Types */}
-        <FollowerTypesSection report={report} />
-        
-        {/* Follower Growth Chart */}
-        <FollowerGrowthChart report={report} />
-        
-        {/* Age & Gender */}
-        <AgeGenderChart report={report} />
-        
-        {/* Ethnicities */}
-        <EthnicitiesChart report={report} />
-        
-        {/* Location */}
-        <LocationSection report={report} />
-        
-        {/* Languages */}
-        <LanguagesSection report={report} />
-        
-        {/* Notable Followers */}
-        <NotableFollowersSection report={report} />
+        <div className="h-3 rounded-full bg-gradient-to-r from-emerald-100 to-emerald-50 dark:from-emerald-500/20 dark:to-transparent" />
+        <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">Influencer Audit</h2>
+        <AuditTab influencerId={influencerId} />
       </section>
+
+      {/* Similar Influencers */}
+      <SimilarInfluencersSection
+        influencers={similarInfluencers}
+        loading={similarLoading}
+      />
+
+      {/* Save Modal */}
+      {showSaveModal && (
+        <SaveToListModal
+          lists={lists}
+          loading={listsLoading}
+          onClose={() => setShowSaveModal(false)}
+          onSave={handleSaveToList}
+        />
+      )}
     </div>
   );
 }
 
 // Profile Header Component
-function ProfileHeader({ report }: { report: InfluencerReport }) {
+function ProfileHeader({ report, onSave }: { report: InfluencerReport; onSave: () => void }) {
   return (
     <div className="flex flex-col gap-6 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between dark:border-white/10 dark:bg-zinc-800/50">
       <div className="flex items-center gap-4">
@@ -130,11 +223,21 @@ function ProfileHeader({ report }: { report: InfluencerReport }) {
           <p className="text-zinc-500">@{report.profile.username}</p>
         </div>
       </div>
-      
-      <div className="flex gap-8">
-        <MetricBox label="FOLLOWERS" value={formatNumber(report.metrics.followers)} subValue={`${report.metrics.followers_growth}% ▲`} subColor="text-emerald-500" />
-        <MetricBox label="ENGAGEMENT RATE" value={`${report.metrics.engagement_rate.toFixed(1)}%`} />
-        <MetricBox label="CREDIBILITY SCORE" value={`${report.metrics.credibility_score.toFixed(2)}%`} valueColor="text-emerald-500" />
+
+      <div className="flex items-center gap-8">
+        <div className="flex gap-8">
+          <MetricBox label="FOLLOWERS" value={formatNumber(report.metrics.followers)} subValue={`${report.metrics.followers_growth}% ▲`} subColor="text-emerald-500" />
+          <MetricBox label="ENGAGEMENT RATE" value={`${report.metrics.engagement_rate.toFixed(1)}%`} />
+          <MetricBox label="CREDIBILITY SCORE" value={`${report.metrics.credibility_score.toFixed(2)}%`} valueColor="text-emerald-500" />
+        </div>
+
+        <button
+          onClick={onSave}
+          className="ml-4 flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 shadow-sm hover:border-indigo-300 hover:text-indigo-600 dark:border-white/10 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:border-indigo-500/50 dark:hover:text-indigo-400"
+          title="Save to List"
+        >
+          <BookmarkIcon />
+        </button>
       </div>
     </div>
   );
@@ -188,12 +291,12 @@ function HashtagsMentionsSection({ report }: { report: InfluencerReport }) {
       <div className="space-y-3">
         <h2 className="text-sm font-bold uppercase tracking-wider text-zinc-500">Hashtags</h2>
         <div className="flex flex-wrap gap-2">
-          {report.hashtags.map((tag) => (
-            <span key={tag} className="rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 dark:border-white/10 dark:bg-zinc-800 dark:text-zinc-300">{tag}</span>
+          {report.hashtags.map((tag, index) => (
+            <span key={`${tag}-${index}`} className="rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 dark:border-white/10 dark:bg-zinc-800 dark:text-zinc-300">{tag}</span>
           ))}
         </div>
       </div>
-      
+
       {/* Top Mentions */}
       <div className="space-y-3">
         <h2 className="text-sm font-bold uppercase tracking-wider text-zinc-500">Top Mentions</h2>
@@ -205,13 +308,13 @@ function HashtagsMentionsSection({ report }: { report: InfluencerReport }) {
           ))}
         </div>
       </div>
-      
+
       {/* Top Interests */}
       <div className="space-y-3">
         <h2 className="text-sm font-bold uppercase tracking-wider text-zinc-500">Top Interests</h2>
         <div className="flex flex-wrap gap-2">
-          {report.top_interests.map((interest) => (
-            <span key={interest} className="rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 dark:border-white/10 dark:bg-zinc-800 dark:text-zinc-300">{interest}</span>
+          {report.top_interests.map((interest, index) => (
+            <span key={`${interest}-${index}`} className="rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 dark:border-white/10 dark:bg-zinc-800 dark:text-zinc-300">{interest}</span>
           ))}
         </div>
       </div>
@@ -358,7 +461,7 @@ function LocationSection({ report }: { report: InfluencerReport }) {
           </div>
         </div>
       </div>
-      
+
       {/* Cities */}
       <div className="space-y-3">
         <h3 className="inline-block rounded bg-indigo-100 px-2 py-1 text-sm font-bold uppercase tracking-wider text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">Location (Based on City)</h3>
@@ -399,7 +502,7 @@ function LanguagesSection({ report }: { report: InfluencerReport }) {
               </div>
             ))}
           </div>
-          
+
           {/* Other Languages */}
           {otherLangs.length > 0 && (
             <div className="col-span-2 grid gap-2 sm:grid-cols-2">
@@ -465,12 +568,110 @@ function formatNumber(n: number): string {
   return n.toString();
 }
 
-// Icons
+// Similar Influencers Section
+function SimilarInfluencersSection({ influencers, loading }: { influencers: any[]; loading: boolean }) {
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <div className="h-3 rounded-full bg-gradient-to-r from-purple-100 to-purple-50 dark:from-purple-500/20 dark:to-transparent" />
+        <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">Similar Influencers</h2>
+        <div className="flex items-center justify-center rounded-xl border border-zinc-200 bg-white p-12 dark:border-white/10 dark:bg-zinc-800/50">
+          <div className="flex items-center gap-3 text-zinc-500">
+            <div className="h-6 w-6 animate-spin rounded-full border-2 border-purple-500 border-t-transparent" />
+            <span className="text-lg">Finding similar influencers...</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!influencers || influencers.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="space-y-6">
+      <div className="h-3 rounded-full bg-gradient-to-r from-purple-100 to-purple-50 dark:from-purple-500/20 dark:to-transparent" />
+      <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">Similar Influencers</h2>
+      <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        Discover influencers with similar audience size, location, and engagement rates
+      </p>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {influencers.map((inf) => (
+          <Link
+            key={inf.id}
+            href={`/app/report/${inf.id}`}
+            className="group relative overflow-hidden rounded-xl border border-zinc-200 bg-white p-4 transition-all duration-200 hover:border-purple-300 hover:shadow-lg hover:-translate-y-1 dark:border-white/10 dark:bg-zinc-800/50 dark:hover:border-purple-500/50 dark:hover:shadow-purple-500/10"
+          >
+            {/* Hover gradient overlay */}
+            <div className="absolute inset-0 bg-gradient-to-br from-purple-500/0 to-pink-500/0 opacity-0 transition-opacity group-hover:opacity-5" />
+
+            <div className="relative">
+              <div className="flex items-center gap-3">
+                <div className="relative h-14 w-14 flex-shrink-0 overflow-hidden rounded-full bg-gradient-to-br from-purple-400 to-pink-500 ring-2 ring-white dark:ring-zinc-800 group-hover:ring-purple-300 dark:group-hover:ring-purple-500/50 transition-all">
+                  {inf.avatar_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={inf.avatar_url} alt={inf.username} className="h-full w-full object-cover" />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center text-xl font-bold text-white">
+                      {inf.username[0]?.toUpperCase()}
+                    </div>
+                  )}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <p className="truncate font-semibold text-zinc-900 dark:text-white group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">
+                      {inf.full_name || inf.username}
+                    </p>
+                    {inf.is_verified && <VerifiedIcon />}
+                  </div>
+                  <p className="text-sm text-zinc-500 dark:text-zinc-400">@{inf.username}</p>
+                </div>
+              </div>
+
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <div className="rounded-lg bg-gradient-to-br from-purple-50 to-pink-50 p-3 dark:from-purple-900/20 dark:to-pink-900/20 group-hover:from-purple-100 group-hover:to-pink-100 dark:group-hover:from-purple-900/30 dark:group-hover:to-pink-900/30 transition-colors">
+                  <div className="text-xs font-medium text-purple-600 dark:text-purple-400">Followers</div>
+                  <div className="mt-1 font-bold text-zinc-900 dark:text-white">{formatNumber(inf.followers)}</div>
+                </div>
+                <div className="rounded-lg bg-gradient-to-br from-emerald-50 to-teal-50 p-3 dark:from-emerald-900/20 dark:to-teal-900/20 group-hover:from-emerald-100 group-hover:to-teal-100 dark:group-hover:from-emerald-900/30 dark:group-hover:to-teal-900/30 transition-colors">
+                  <div className="text-xs font-medium text-emerald-600 dark:text-emerald-400">Engagement</div>
+                  <div className="mt-1 font-bold text-zinc-900 dark:text-white">{inf.engagement_rate?.toFixed(1) || 0}%</div>
+                </div>
+              </div>
+
+              {inf.niches && inf.niches.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {inf.niches.slice(0, 3).map((niche: string) => (
+                    <span key={niche} className="rounded-full bg-purple-100 px-2.5 py-1 text-xs font-medium text-purple-700 dark:bg-purple-500/20 dark:text-purple-300 group-hover:bg-purple-200 dark:group-hover:bg-purple-500/30 transition-colors">
+                      {niche}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {/* Click indicator */}
+              <div className="mt-3 flex items-center gap-1.5 text-xs font-medium text-purple-600 dark:text-purple-400 opacity-0 group-hover:opacity-100 transition-opacity">
+                <span>View Profile</span>
+                <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                </svg>
+              </div>
+            </div>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// Utility function
 function BackIcon() { return <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>; }
-function InstagramIcon({ className = "h-5 w-5" }: { className?: string }) { return <svg className={className} viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073z"/></svg>; }
-function VerifiedIcon() { return <svg className="h-5 w-5 text-blue-500" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>; }
+function InstagramIcon({ className = "h-5 w-5" }: { className?: string }) { return <svg className={className} viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073z" /></svg>; }
+function VerifiedIcon() { return <svg className="h-5 w-5 text-blue-500" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" /></svg>; }
 function PostsIcon() { return <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>; }
-function HeartIcon() { return <svg className="h-6 w-6" fill="currentColor" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>; }
+function HeartIcon() { return <svg className="h-6 w-6" fill="currentColor" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" /></svg>; }
 function CommentIcon() { return <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg>; }
 function ReelIcon() { return <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>; }
 function SponsoredIcon() { return <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>; }
@@ -479,3 +680,112 @@ function RealFollowersIcon() { return <svg className="h-6 w-6" fill="none" viewB
 function InfluencersIcon() { return <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>; }
 function MassFollowersIcon() { return <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" /></svg>; }
 function SuspiciousIcon() { return <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>; }
+
+// Disqualification Signs Section
+function DisqualificationSignsSection({ report }: { report: InfluencerReport }) {
+  const signs = [
+    { label: "Purchased followers", detected: report.risk_analysis?.purchased_followers },
+    { label: "Bot comments", detected: report.risk_analysis?.bot_comments },
+    { label: "Declining follower count", detected: report.risk_analysis?.declining_followers },
+  ];
+
+  const hasAnySign = signs.some(s => s.detected);
+
+  return (
+    <section className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-bold uppercase tracking-wider text-zinc-500">Credibility Analysis</h2>
+        {!hasAnySign && <span className="text-sm font-medium text-emerald-600">✓ No red flags detected</span>}
+        {hasAnySign && <span className="text-sm font-medium text-amber-600">⚠ Potential risks detected</span>}
+      </div>
+
+      <div className="rounded-xl border border-zinc-200 bg-white p-6 dark:border-white/10 dark:bg-zinc-800/50">
+        <div className="flex flex-col gap-6">
+          <div className="inline-flex self-start rounded-full bg-zinc-900 px-5 py-2 text-sm font-bold text-white shadow-[0_0_20px_rgba(0,0,0,0.3)] dark:bg-black dark:shadow-[0_0_20px_rgba(255,255,255,0.15)]">
+            Signs for disqualification
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            {signs.map((sign, i) => (
+              <div
+                key={sign.label}
+                className={`
+                    group relative flex items-center gap-4 overflow-hidden rounded-xl p-4 transition-all duration-300
+                    ${sign.detected
+                    ? "bg-gradient-to-br from-red-50 to-red-100/50 ring-1 ring-red-200 dark:from-red-950/40 dark:to-red-900/20 dark:ring-red-500/30"
+                    : "bg-zinc-50/50 opacity-50 dark:bg-zinc-800/20"
+                  }
+                  `}
+              >
+                <div className={`
+                    flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg text-lg font-bold shadow-sm transition-all
+                    ${sign.detected
+                    ? "bg-white text-red-600 shadow-red-200 dark:bg-red-900/50 dark:text-red-200 dark:shadow-none"
+                    : "bg-zinc-200 text-zinc-500 dark:bg-zinc-700 dark:text-zinc-500"}
+                  `}>
+                  {i + 1}
+                </div>
+
+                <span className={`text-sm font-bold leading-tight ${sign.detected
+                  ? "text-red-900 drop-shadow-sm dark:text-red-100"
+                  : "text-zinc-500 dark:text-zinc-500"
+                  }`}>
+                  {sign.label}
+                </span>
+
+                {sign.detected && (
+                  <div className="absolute inset-x-0 bottom-0 h-[2px] w-full bg-gradient-to-r from-transparent via-red-500 to-transparent opacity-50 shadow-[0_0_10px_#ef4444]" />
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// Save to List Modal
+function SaveToListModal({ lists, loading, onClose, onSave }: { lists: List[]; loading: boolean; onClose: () => void; onSave: (listId: string) => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="absolute inset-0" onClick={onClose} />
+      <div className="relative w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl dark:bg-zinc-800">
+        <h2 className="text-xl font-bold text-zinc-900 dark:text-white">Save to List</h2>
+        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Select a list to add this influencer to.</p>
+
+        <div className="mt-6 flex flex-col gap-2 max-h-[60vh] overflow-y-auto">
+          {loading ? (
+            <div className="flex items-center justify-center py-8 text-zinc-500">
+              <div className="h-5 w-5 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent mr-2" />
+              Loading...
+            </div>
+          ) : lists.length > 0 ? (
+            lists.map((list) => (
+              <button
+                key={list.id}
+                onClick={() => onSave(list.id)}
+                className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-white p-3 text-left transition-colors hover:border-indigo-300 hover:bg-zinc-50 dark:border-white/10 dark:bg-zinc-900 dark:hover:border-indigo-500/50 dark:hover:bg-zinc-800"
+              >
+                <div className="h-3 w-3 rounded-full" style={{ backgroundColor: list.color }} />
+                <span className="font-medium text-zinc-900 dark:text-white">{list.name}</span>
+                <span className="ml-auto text-xs text-zinc-500">{list.influencer_count || 0}</span>
+              </button>
+            ))
+          ) : (
+            <div className="py-6 text-center text-zinc-500">
+              <p>No lists found.</p>
+              <Link href="/app/lists" className="mt-2 text-indigo-600 hover:underline text-sm block">Create a list first</Link>
+            </div>
+          )}
+        </div>
+
+        <button onClick={onClose} className="mt-4 w-full rounded-xl border border-zinc-200 bg-white py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-white/10 dark:bg-zinc-800 dark:text-zinc-300">
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function BookmarkIcon() { return <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" /></svg>; }

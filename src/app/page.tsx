@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 
 export default function HomePage() {
     // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/f7cdb722-0c10-4da6-b5bf-50726058b76a',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'src/app/page.tsx:5',message:'HomePage redirect',data:{to:'/app/marketing-engine'},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'H4'})}).catch(()=>{});
+    fetch('http://127.0.0.1:7242/ingest/f7cdb722-0c10-4da6-b5bf-50726058b76a', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ location: 'src/app/page.tsx:5', message: 'HomePage redirect', data: { to: '/app/marketing-engine' }, timestamp: Date.now(), sessionId: 'debug-session', runId: 'run1', hypothesisId: 'H4' }) }).catch(() => { });
     // #endregion
-    redirect('/app/marketing-engine');
+    redirect('/app/search');
 }

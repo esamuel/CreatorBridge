@@ -33,6 +33,62 @@ function normalizeUsername(value: string) {
   return value.replace(/^@/, "").trim();
 }
 
+// Niche detection based on keywords in channel description and title
+function detectNiches(title: string = "", description: string = ""): string[] {
+  const text = `${title} ${description}`.toLowerCase();
+  const detectedNiches: string[] = [];
+
+  // Define keyword patterns for each niche
+  const nichePatterns: Record<string, string[]> = {
+    fitness: ["fitness", "workout", "gym", "exercise", "bodybuilding", "training", "health", "muscle", "cardio", "yoga", "pilates"],
+    fashion: ["fashion", "style", "outfit", "clothing", "designer", "trendy", "lookbook", "ootd", "wardrobe", "accessories"],
+    beauty: ["beauty", "makeup", "skincare", "cosmetics", "hair", "nails", "tutorial", "glam", "beauty tips"],
+    gaming: ["gaming", "gamer", "gameplay", "esports", "streamer", "playthrough", "game review", "twitch", "console", "pc gaming"],
+    tech: ["tech", "technology", "gadget", "review", "unboxing", "smartphone", "laptop", "software", "coding", "programming"],
+    travel: ["travel", "adventure", "explore", "vacation", "tourism", "destination", "wanderlust", "trip", "journey", "backpack"],
+    food: ["food", "cooking", "recipe", "chef", "kitchen", "baking", "cuisine", "restaurant", "foodie", "meal prep"],
+    lifestyle: ["lifestyle", "vlog", "daily", "routine", "life", "family", "home", "organization", "productivity"],
+    music: ["music", "song", "artist", "musician", "cover", "band", "singer", "album", "concert", "audio"],
+    education: ["education", "tutorial", "learn", "teaching", "course", "lesson", "study", "school", "university", "knowledge"],
+    comedy: ["comedy", "funny", "humor", "laugh", "joke", "sketch", "parody", "entertainment", "meme"],
+    business: ["business", "entrepreneur", "startup", "marketing", "finance", "investing", "money", "career", "success"],
+    sports: ["sports", "athlete", "football", "basketball", "soccer", "tennis", "golf", "baseball", "hockey", "olympics"],
+    art: ["art", "artist", "drawing", "painting", "design", "creative", "illustration", "craft", "diy"],
+    automotive: ["car", "auto", "vehicle", "automotive", "racing", "motorcycle", "truck", "engine", "driving"],
+    pets: ["pet", "dog", "cat", "animal", "puppy", "kitten", "veterinary", "pet care"],
+  };
+
+  // Check each niche pattern
+  for (const [niche, keywords] of Object.entries(nichePatterns)) {
+    const matchCount = keywords.filter(keyword => text.includes(keyword)).length;
+    // If at least 2 keywords match, assign the niche
+    if (matchCount >= 2) {
+      detectedNiches.push(niche);
+    }
+  }
+
+  // If no niches detected, check for single strong matches
+  if (detectedNiches.length === 0) {
+    for (const [niche, keywords] of Object.entries(nichePatterns)) {
+      // Check for strong single keyword matches (longer, more specific terms)
+      const strongKeywords = keywords.filter(k => k.length > 8);
+      if (strongKeywords.some(keyword => text.includes(keyword))) {
+        detectedNiches.push(niche);
+        break; // Only add one niche for single matches
+      }
+    }
+  }
+
+  // Default to lifestyle if nothing detected
+  if (detectedNiches.length === 0) {
+    detectedNiches.push("lifestyle");
+  }
+
+  // Limit to top 3 niches
+  return detectedNiches.slice(0, 3);
+}
+
+
 async function searchYouTube(query: ProviderSearchQuery): Promise<ProviderSearchResult> {
   const apiKey = process.env.YOUTUBE_API_KEY;
 
@@ -155,6 +211,9 @@ async function searchYouTube(query: ProviderSearchQuery): Promise<ProviderSearch
     engagementRate = Math.min(Math.round(rate * 100) / 100, 100);
   }
 
+  // Detect niches from channel title and description
+  const niches = detectNiches(snippet.title, snippet.description);
+
   const influencer: ProviderInfluencer = {
     external_id: channel.id,
     platform: "youtube",
@@ -166,6 +225,7 @@ async function searchYouTube(query: ProviderSearchQuery): Promise<ProviderSearch
     posts_count: videoCount,
     engagement_rate: engagementRate,
     avg_likes: viewCount && videoCount ? Math.round(viewCount / videoCount) : null,
+    niches: niches,
     raw: {
       provider: "youtube_data",
       profile_url: `https://www.youtube.com/channel/${channel.id}`,

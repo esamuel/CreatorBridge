@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import type { List, ListInfluencer } from "@/lib/types/list";
 import { INFLUENCER_STATUSES, LIST_COLORS } from "@/lib/types/list";
+import { useMarketingEngine, CreatorProfile } from "@/context/marketing-engine-context";
+import { Brain, Star, Wand2, Search as SearchIcon, Users as UsersIcon, Trash2 as TrashIcon, Plus as PlusIcon, ChevronLeft as BackIcon, LayoutGrid as ListIcon, Download as DownloadIcon } from "lucide-react";
 
 interface ListWithInfluencers extends List {
   influencers: ListInfluencer[];
@@ -14,12 +16,15 @@ export default function ListDetailPage() {
   const params = useParams();
   const router = useRouter();
   const listId = params.id as string;
-  
+
   const [list, setList] = useState<ListWithInfluencers | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editingName, setEditingName] = useState(false);
   const [newName, setNewName] = useState("");
+  const [analyzingId, setAnalyzingId] = useState<string | null>(null);
+
+  const { setCreator, resetState } = useMarketingEngine();
 
   const fetchList = useCallback(async () => {
     try {
@@ -83,6 +88,36 @@ export default function ListDetailPage() {
     }
   };
 
+  const handleGenerateProduct = (inf: any) => {
+    console.log('[List Page] Generating product for influencer:', inf);
+    setAnalyzingId(inf.id);
+
+    // Convert List Influencer to CreatorProfile for context
+    const profile: CreatorProfile = {
+      id: inf.id,
+      username: inf.username,
+      displayName: inf.full_name || inf.username,
+      platform: inf.platform || 'instagram',
+      followers: inf.followers || 0,
+      engagementRate: inf.engagement_rate || 0,
+      avatarUrl: inf.avatar_url || '',
+      niche: inf.niches?.[0] || 'Lifestyle'
+    };
+
+    console.log('[List Page] Created profile:', profile);
+
+    // Simulate AI Analysis
+    setTimeout(() => {
+      // Store creator in localStorage to persist across navigation
+      localStorage.setItem('marketing-engine-creator', JSON.stringify(profile));
+
+      // Set the creator for the marketing engine
+      setCreator(profile);
+      console.log('[List Page] Set creator in context and localStorage, navigating to product generator');
+      router.push('/app/marketing-engine/products/new');
+    }, 1500);
+  };
+
   const handleDeleteList = async () => {
     if (!confirm("Are you sure you want to delete this list?")) return;
     try {
@@ -91,6 +126,42 @@ export default function ListDetailPage() {
       router.push("/app/lists");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to delete list");
+    }
+  };
+
+  const handleExportCSV = () => {
+    if (!list || !list.influencers.length) return;
+
+    const headers = ["Instagram Handle", "Follower Count", "Engagement Rate", "Average Reel Views", "Status", "Notes"];
+    const rows = list.influencers.map(item => {
+      const username = item.influencer?.username || "";
+      const url = item.influencer?.platform === "instagram"
+        ? `https://instagram.com/${username}`
+        : item.influencer?.platform === "tiktok" ? `https://tiktok.com/@${username}`
+          : item.influencer?.platform === "youtube" ? `https://youtube.com/@${username}`
+            : username;
+
+      return [
+        url,
+        item.influencer?.followers || 0,
+        `${(item.influencer?.engagement_rate || 0).toFixed(2)}%`,
+        "N/A", // Not currently available in list view data
+        item.status.charAt(0).toUpperCase() + item.status.slice(1),
+        item.notes || ""
+      ].map(field => `"${field}"`).join(",");
+    });
+
+    const csvContent = [headers.join(","), ...rows].join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    if (link.download !== undefined) {
+      const url = URL.createObjectURL(blob);
+      link.setAttribute("href", url);
+      link.setAttribute("download", `${list.name.replace(/\s+/g, "_")}_prospecting_tracker.csv`);
+      link.style.visibility = "hidden";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
     }
   };
 
@@ -139,8 +210,11 @@ export default function ListDetailPage() {
           </div>
         </div>
         <div className="flex items-center gap-3">
+          <button onClick={handleExportCSV} className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-white/10 dark:bg-zinc-800 dark:text-zinc-300">
+            <DownloadIcon className="h-4 w-4" /> Export CSV
+          </button>
           <Link href="/app/search" className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-white/10 dark:bg-zinc-800 dark:text-zinc-300">
-            <PlusIcon /> Add Creators
+            <PlusIcon strokeWidth={2} className="h-4 w-4" /> Add Creators
           </Link>
           <button onClick={handleDeleteList} className="rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 dark:border-red-500/30 dark:bg-zinc-800 dark:hover:bg-red-500/10">
             Delete List
@@ -203,9 +277,19 @@ export default function ListDetailPage() {
                     </div>
                   </td>
                   <td className="px-6 py-4">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-pink-100 px-2.5 py-1 text-xs font-medium text-pink-700 dark:bg-pink-500/20 dark:text-pink-300">
-                      <InstagramIcon /> Instagram
-                    </span>
+                    {item.influencer?.platform === "youtube" ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-red-100 px-2.5 py-1 text-xs font-medium text-red-700 dark:bg-red-500/20 dark:text-red-300">
+                        <YouTubeIcon /> YouTube
+                      </span>
+                    ) : item.influencer?.platform === "tiktok" ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                        <TikTokIcon /> TikTok
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-pink-100 px-2.5 py-1 text-xs font-medium text-pink-700 dark:bg-pink-500/20 dark:text-pink-300">
+                        <InstagramIcon /> Instagram
+                      </span>
+                    )}
                   </td>
                   <td className="px-6 py-4 text-sm text-zinc-900 dark:text-white">{formatNumber(item.influencer?.followers || 0)}</td>
                   <td className="px-6 py-4 text-sm font-medium text-emerald-600 dark:text-emerald-400">{item.influencer?.engagement_rate?.toFixed(2)}%</td>
@@ -217,9 +301,24 @@ export default function ListDetailPage() {
                     </select>
                   </td>
                   <td className="px-6 py-4">
-                    <button onClick={() => handleRemoveInfluencer(item.influencer_id)} className="rounded-lg p-2 text-zinc-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10">
-                      <TrashIcon />
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {/* <button
+                        onClick={() => handleGenerateProduct(item.influencer)}
+                        disabled={analyzingId === item.influencer_id}
+                        className="group flex items-center gap-2 rounded-lg bg-purple-50 px-3 py-2 text-xs font-bold text-purple-700 transition-all hover:bg-purple-600 hover:text-white dark:bg-purple-500/10 dark:text-purple-400 dark:hover:bg-purple-500"
+                        title="AI Product Creator"
+                      >
+                        {analyzingId === item.influencer_id ? (
+                          <div className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                        ) : (
+                          <Brain className="h-3.3 w-3.5" />
+                        )}
+                        {analyzingId === item.influencer_id ? "Analyzing..." : "Generate Product"}
+                      </button> */}
+                      <button onClick={() => handleRemoveInfluencer(item.influencer_id)} className="rounded-lg p-2 text-zinc-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10">
+                        <TrashIcon className="h-4 w-4" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -237,10 +336,6 @@ function formatNumber(n: number): string {
   return n.toString();
 }
 
-function BackIcon() { return <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>; }
-function ListIcon({ style }: { style?: React.CSSProperties }) { return <svg className="h-6 w-6" style={style} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 10h16M4 14h16M4 18h16" /></svg>; }
-function PlusIcon() { return <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>; }
-function TrashIcon() { return <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>; }
-function UsersIcon({ className = "h-5 w-5" }: { className?: string }) { return <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" /></svg>; }
-function SearchIcon() { return <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>; }
-function InstagramIcon() { return <svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073z"/></svg>; }
+function InstagramIcon() { return <svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073z" /></svg>; }
+function YouTubeIcon() { return <svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M23.498 6.186a3.016 3.016 0 00-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 00.502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 002.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 002.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" /></svg>; }
+function TikTokIcon() { return <svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-5.2 1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V9.4a6.84 6.84 0 00-1-.05A6.33 6.33 0 005 20.1a6.34 6.34 0 0010.86-4.43v-7a8.16 8.16 0 004.77 1.52v-3.4a4.85 4.85 0 01-1-.1z" /></svg>; }

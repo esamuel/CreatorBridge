@@ -8,10 +8,10 @@ export default function SettingsPage() {
         Settings page coming soon. This route avoids 404s for now.
       </p>
       <Link
-        href="/app/home"
+        href="/app/search"
         className="inline-flex items-center text-sm text-indigo-600 hover:underline"
       >
-        ← Back to Home
+        ← Back to Search
       </Link>
     </div>
   );

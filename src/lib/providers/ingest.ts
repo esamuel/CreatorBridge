@@ -18,6 +18,7 @@ type InfluencerInsert = {
   data_source?: string;
   external_id?: string | null;
   niches?: string[];
+  hashtags?: string[];
 };
 
 export async function upsertProviderInfluencers(
@@ -49,6 +50,7 @@ export async function upsertProviderInfluencers(
     data_source: params.provider,
     external_id: inf.external_id,
     niches: inf.niches,
+    hashtags: inf.niches, // Mirror niches to hashtags so #search works
   }));
 
   const { data: upsertedInfluencers, error: influencerError } = await supabase
